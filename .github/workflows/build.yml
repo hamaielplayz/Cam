@@ -1,0 +1,39 @@
+name: Build camera firmware
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install tools
+        run: pip install platformio "esptool<5"
+
+      - name: Build
+        run: pio run
+
+      - name: Merge into one file (flash at 0x0)
+        run: |
+          BUILD=.pio/build/esp32s3cam
+          BOOTAPP=$(find ~/.platformio/packages -name boot_app0.bin | head -n1)
+          esptool.py --chip esp32s3 merge_bin -o cam-merged.bin \
+            --flash_mode dio --flash_freq 80m --flash_size 16MB \
+            0x0 $BUILD/bootloader.bin \
+            0x8000 $BUILD/partitions.bin \
+            0xe000 $BOOTAPP \
+            0x10000 $BUILD/firmware.bin
+          ls -l cam-merged.bin
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: cam-merged
+          path: cam-merged.bin
